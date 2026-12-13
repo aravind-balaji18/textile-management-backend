@@ -2,12 +2,9 @@
 
 Spring Boot REST API and PostgreSQL persistence for the textile management application.
 
-The backend depends on `com.aarudh:textile-management-commons:0.0.1-SNAPSHOT`. Install the commons project locally first:
+The backend depends on `com.aarudh:textile-management-commons:0.1.0`, published to GitHub Packages. Configure Maven credentials in `~/.m2/settings.xml` using server id `github` and a GitHub personal access token (classic) with `read:packages`. Keep the token out of source control, and ensure this repository has read access to the package.
 
 ```bash
-cd ../textile-management-commons
-mvn install
-cd ../textile-management-backend
 mvn test
 ```
 
