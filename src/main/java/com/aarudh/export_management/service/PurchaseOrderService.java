@@ -4,12 +4,16 @@ import com.aarudh.export_management.dto.CreatePurchaseOrderRequest;
 import com.aarudh.export_management.dto.DocumentResponse;
 import com.aarudh.export_management.dto.PurchaseOrderResponse;
 import com.aarudh.export_management.dto.UpdatePurchaseOrderRequest;
+import com.aarudh.export_management.model.Customer;
 import com.aarudh.export_management.model.PurchaseOrder;
 import com.aarudh.export_management.model.enums.OrderType;
 import com.aarudh.export_management.model.enums.PurchaseOrderStatus;
+import com.aarudh.export_management.repository.CustomerRepository;
 import com.aarudh.export_management.repository.PurchaseOrderRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
@@ -18,9 +22,13 @@ import java.math.BigDecimal;
 @Service
 public class PurchaseOrderService {
     private final PurchaseOrderRepository purchaseOrderRepository;
+    private final CustomerRepository customerRepository;
 
-    public PurchaseOrderService(PurchaseOrderRepository purchaseOrderRepository) {
+    public PurchaseOrderService(
+            PurchaseOrderRepository purchaseOrderRepository,
+            CustomerRepository customerRepository) {
         this.purchaseOrderRepository = purchaseOrderRepository;
+        this.customerRepository = customerRepository;
     }
 
     @Transactional(readOnly = true)
@@ -48,6 +56,7 @@ public class PurchaseOrderService {
         PurchaseOrder purchaseOrder = new PurchaseOrder();
 
         purchaseOrder.setPoNumber(request.poNumber());
+        purchaseOrder.setCustomer(findCustomer(request.customerId()));
         purchaseOrder.setDeliveryDate(request.deliveryDate());
         purchaseOrder.setStatus(PurchaseOrderStatus.INITIATED);
         purchaseOrder.setOrderType(request.orderType() != null ? request.orderType() : OrderType.DOMESTIC);
@@ -69,6 +78,9 @@ public class PurchaseOrderService {
         }
         if (request.poNumber() != null) {
             purchaseOrder.setPoNumber(request.poNumber());
+        }
+        if (request.customerId() != null) {
+            purchaseOrder.setCustomer(findCustomer(request.customerId()));
         }
         if (request.deliveryDate() != null) {
             purchaseOrder.setDeliveryDate(request.deliveryDate());
@@ -101,7 +113,15 @@ public class PurchaseOrderService {
                 purchaseOrder.getDispatchedAt(),
                 purchaseOrder.getClosedAt(),
                 purchaseOrder.getCreatedAt(),
-                purchaseOrder.getUpdatedAt()
+                purchaseOrder.getUpdatedAt(),
+                purchaseOrder.getCustomer() == null ? null : purchaseOrder.getCustomer().getId(),
+                purchaseOrder.getCustomer() == null ? null : purchaseOrder.getCustomer().getName()
         );
+    }
+
+    private Customer findCustomer(UUID customerId) {
+        return customerRepository.findById(customerId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Customer not found: " + customerId));
     }
 }

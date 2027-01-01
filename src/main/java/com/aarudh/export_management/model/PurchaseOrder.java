@@ -26,6 +26,10 @@ public class PurchaseOrder {
     @Column(name = "po_number", nullable = false, unique = true)
     private String poNumber;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "customer_id")
+    private Customer customer;
+
     @Column(name = "delivery_date")
     private LocalDate deliveryDate;
 
