@@ -56,6 +56,12 @@ public class PurchaseOrder {
     @Column(name = "closed_at")
     private LocalDateTime closedAt;
 
+    @Column(columnDefinition = "TEXT")
+    private String workflowConfig;
+
+    @Column(columnDefinition = "TEXT")
+    private String workflowProgress;
+
     @OneToMany(
             mappedBy = "purchaseOrder",
             cascade = CascadeType.ALL,

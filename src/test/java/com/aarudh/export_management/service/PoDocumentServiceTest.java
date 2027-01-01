@@ -8,23 +8,22 @@ import com.aarudh.export_management.model.enums.PoDocumentType;
 import com.aarudh.export_management.model.enums.PurchaseOrderStatus;
 import com.aarudh.export_management.repository.PoDocumentRepository;
 import com.aarudh.export_management.repository.PurchaseOrderRepository;
+import com.aarudh.export_management.repository.WorkflowTemplateRepository;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.EnumMap;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class PoDocumentServiceTest {
     private final UUID poId = UUID.randomUUID();
     private final PurchaseOrderRepository purchaseOrderRepository = mock(PurchaseOrderRepository.class);
     private final PoDocumentRepository poDocumentRepository = mock(PoDocumentRepository.class);
-    private final Map<PoDocumentType, PoDocument> uploadedDocuments = new EnumMap<>(PoDocumentType.class);
     private final PurchaseOrder purchaseOrder = new PurchaseOrder();
     private PoDocumentService service;
 
@@ -33,13 +32,10 @@ class PoDocumentServiceTest {
         purchaseOrder.setId(poId);
         purchaseOrder.setOrderType(OrderType.DOMESTIC);
         purchaseOrder.setStatus(PurchaseOrderStatus.PROCESSING);
-        when(purchaseOrderRepository.findById(poId)).thenReturn(Optional.of(purchaseOrder));
-        when(purchaseOrderRepository.save(any(PurchaseOrder.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-        when(poDocumentRepository.findByPurchaseOrderIdAndDocumentType(eq(poId), any(PoDocumentType.class)))
-                .thenAnswer(invocation -> Optional.ofNullable(
-                        uploadedDocuments.get(invocation.getArgument(1))));
-        service = new PoDocumentService(purchaseOrderRepository, poDocumentRepository);
+        purchaseOrder.setCreatedAt(java.time.LocalDateTime.now());
+        when(purchaseOrderRepository.lockById(poId)).thenReturn(Optional.of(purchaseOrder));
+        service = new PoDocumentService(new WorkflowService(mock(WorkflowTemplateRepository.class),
+                purchaseOrderRepository, new ObjectMapper()), poDocumentRepository);
     }
 
     @Test
@@ -79,13 +75,16 @@ class PoDocumentServiceTest {
     @Test
     void closedPurchaseOrderCannotBeDispatchedAgainOrChanged() {
         purchaseOrder.setClosedAt(java.time.LocalDateTime.now());
-        assertThrows(IllegalStateException.class, () -> service.uploadDocument(
+        assertThrows(ResponseStatusException.class, () -> service.uploadDocument(
                 poId, PoDocumentType.PO_SHEET, null, null));
     }
 
     private void addUploaded(PoDocumentType type) {
         PoDocument document = new PoDocument();
         document.setStatus(PoDocumentStatus.UPLOADED);
-        uploadedDocuments.put(type, document);
+        document.setDocumentType(type);
+        document.setFileName(type + ".pdf");
+        document.setFilePath(document.getFileName());
+        purchaseOrder.getDocuments().add(document);
     }
 }

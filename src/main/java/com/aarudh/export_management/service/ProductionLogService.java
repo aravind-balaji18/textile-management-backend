@@ -9,6 +9,7 @@ import com.aarudh.export_management.repository.ProductionLogRepository;
 import com.aarudh.export_management.repository.PurchaseOrderRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -19,6 +20,7 @@ import java.util.UUID;
 public class ProductionLogService {
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final ProductionLogRepository productionLogRepository;
+    private final WorkflowService workflows;
 
     public List<ProductionLogResponse> getLogs(UUID poId, ProductionStage stage) {
         if (!purchaseOrderRepository.existsById(poId)) {
@@ -30,13 +32,14 @@ public class ProductionLogService {
                 .toList();
     }
 
+    @Transactional
     public ProductionLogResponse addLog(UUID poId, CreateProductionLogRequest request) {
         if (request.quantity() != null && request.quantity().signum() < 0) {
             throw new IllegalArgumentException("Production quantity must be zero or greater");
         }
-        PurchaseOrder purchaseOrder = purchaseOrderRepository.findById(poId)
-                .orElseThrow(() -> new IllegalArgumentException("PO not found: " + poId));
+        PurchaseOrder purchaseOrder = workflows.lock(poId);
         ensureOpen(purchaseOrder);
+        workflows.productionEvent(purchaseOrder, request.stage(), request.status());
         ProductionLog log = new ProductionLog();
         log.setPurchaseOrder(purchaseOrder);
         log.setStage(request.stage());

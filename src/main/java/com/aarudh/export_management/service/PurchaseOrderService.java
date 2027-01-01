@@ -23,17 +23,19 @@ import java.math.BigDecimal;
 public class PurchaseOrderService {
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final CustomerRepository customerRepository;
+    private final WorkflowService workflows;
 
     public PurchaseOrderService(
             PurchaseOrderRepository purchaseOrderRepository,
-            CustomerRepository customerRepository) {
+            CustomerRepository customerRepository, WorkflowService workflows) {
         this.purchaseOrderRepository = purchaseOrderRepository;
         this.customerRepository = customerRepository;
+        this.workflows = workflows;
     }
 
     @Transactional(readOnly = true)
     public List<PurchaseOrderResponse> getAllPurchaseOrders() {
-        return purchaseOrderRepository.findAll()
+        return purchaseOrderRepository.trackingOrders()
                 .stream().map(this::toResponse).toList();
     }
 
@@ -62,6 +64,7 @@ public class PurchaseOrderService {
         purchaseOrder.setOrderType(request.orderType() != null ? request.orderType() : OrderType.DOMESTIC);
         purchaseOrder.setAllocatedPurchaseAmount(request.allocatedPurchaseAmount() != null
                 ? request.allocatedPurchaseAmount() : BigDecimal.ZERO);
+        workflows.assign(purchaseOrder, request.workflowTemplate());
 
         return toResponse(purchaseOrderRepository.save(purchaseOrder));
     }
@@ -69,12 +72,9 @@ public class PurchaseOrderService {
     @Transactional
     public PurchaseOrderResponse updatePurchaseOrder(UUID poId, UpdatePurchaseOrderRequest request) {
 
-        PurchaseOrder purchaseOrder = purchaseOrderRepository
-                .findById(poId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("PO not found: " + poId));
-        if (purchaseOrder.getClosedAt() != null) {
-            throw new IllegalStateException("Closed purchase orders cannot be edited");
+        PurchaseOrder purchaseOrder = workflows.lock(poId);
+        if (workflows.engine(purchaseOrder).closed() || request.status() == PurchaseOrderStatus.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Use dispatch to close an open PO.");
         }
         if (request.poNumber() != null) {
             purchaseOrder.setPoNumber(request.poNumber());
@@ -88,8 +88,12 @@ public class PurchaseOrderService {
         if (request.status() != null) {
             purchaseOrder.setStatus(request.status());
         }
-        if (request.orderType() != null) {
+        if (request.orderType() != null && request.orderType() != purchaseOrder.getOrderType()) {
+            if (purchaseOrder.getWorkflowProgress() != null || purchaseOrder.getDispatchedAt() != null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot switch order type after workflow activity.");
+            }
             purchaseOrder.setOrderType(request.orderType());
+            workflows.assign(purchaseOrder, null);
         }
         if (request.allocatedPurchaseAmount() != null) {
             purchaseOrder.setAllocatedPurchaseAmount(request.allocatedPurchaseAmount());
@@ -115,7 +119,8 @@ public class PurchaseOrderService {
                 purchaseOrder.getCreatedAt(),
                 purchaseOrder.getUpdatedAt(),
                 purchaseOrder.getCustomer() == null ? null : purchaseOrder.getCustomer().getId(),
-                purchaseOrder.getCustomer() == null ? null : purchaseOrder.getCustomer().getName()
+                purchaseOrder.getCustomer() == null ? null : purchaseOrder.getCustomer().getName(),
+                workflows.engine(purchaseOrder).board()
         );
     }
 

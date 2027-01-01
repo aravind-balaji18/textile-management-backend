@@ -26,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -69,13 +70,15 @@ public class WindowsProcessTrackerController {
     @GetMapping("/{poId}/documents/{documentType}")
     public ResponseEntity<Resource> getDocument(@PathVariable UUID poId, @PathVariable PoDocumentType documentType) {
         Resource resource = poDocumentService.getDocument(poId, documentType);
-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).body(resource);
+        return ResponseEntity.ok().contentType(MediaTypeFactory.getMediaType(resource)
+                .orElse(MediaType.APPLICATION_OCTET_STREAM)).body(resource);
     }
 
     @GetMapping("/documents/{documentId}")
     public ResponseEntity<Resource> getDocument(@PathVariable UUID documentId) {
         Resource resource = poDocumentService.getDocument(documentId);
-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).body(resource);
+        return ResponseEntity.ok().contentType(MediaTypeFactory.getMediaType(resource)
+                .orElse(MediaType.APPLICATION_OCTET_STREAM)).body(resource);
     }
 
     @GetMapping

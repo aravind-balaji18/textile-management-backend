@@ -13,6 +13,8 @@ import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 import com.aarudh.export_management.model.PurchaseOrder;
+import com.aarudh.export_management.repository.WorkflowTemplateRepository;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.web.server.ResponseStatusException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -25,7 +27,8 @@ class PurchaseOrderServiceTest {
     private final PurchaseOrderRepository purchaseOrderRepository = mock(PurchaseOrderRepository.class);
     private final CustomerRepository customerRepository = mock(CustomerRepository.class);
     private final PurchaseOrderService service =
-            new PurchaseOrderService(purchaseOrderRepository, customerRepository);
+            new PurchaseOrderService(purchaseOrderRepository, customerRepository,
+                    new WorkflowService(mock(WorkflowTemplateRepository.class), purchaseOrderRepository, new ObjectMapper()));
 
     @Test
     void newPurchaseOrderIsLinkedToSelectedCustomer() {
