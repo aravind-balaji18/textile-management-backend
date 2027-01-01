@@ -2,7 +2,7 @@
 
 Spring Boot REST API and PostgreSQL persistence for the textile management application.
 
-The backend depends on `com.aarudh:textile-management-commons:0.4.0`. With JDK 21, run `mvn clean install` in the matching commons checkout first. For a published release, configure Maven credentials in `~/.m2/settings.xml` using server id `github` and a GitHub personal access token (classic) with `read:packages`. Keep the token out of source control.
+The backend depends on `com.aarudh:textile-management-commons:0.5.0`. With JDK 21, run `mvn clean install` in the matching commons checkout first. For a published release, configure Maven credentials in `~/.m2/settings.xml` using server id `github` and a GitHub personal access token (classic) with `read:packages`. Keep the token out of source control.
 
 ```bash
 mvn test
@@ -41,9 +41,9 @@ Only `ADMIN` grants `MANAGE_USERS` and `CONFIGURE_WORKFLOW`. Signed-in users can
 
 ## Document workflows
 
-Back up PostgreSQL and `FILE_STORAGE_LOCATION` together before upgrading. The existing Hibernate `ddl-auto=update` setting creates `workflow_templates` and adds nullable `workflow_config` and `workflow_progress` text columns to `purchase_orders`. Use a schema-owning account for this update. No new `po_documents.document_type` values are needed. Existing orders without a snapshot use revision 0, not a later template retroactively. Existing uploads are included as version 1; historical free-text production logs are not replayed.
+Back up PostgreSQL and `FILE_STORAGE_LOCATION` together before upgrading. The existing Hibernate `ddl-auto=update` setting creates `workflow_templates` and `workflow_departments`, and adds nullable `workflow_config` and `workflow_progress` text columns to `purchase_orders`. Use a schema-owning account for this update. No new `po_documents.document_type` values are needed. Existing orders without a snapshot use revision 0, not a later template retroactively. Existing uploads are included as version 1; historical free-text production logs are not replayed.
 
-`/api/v1/windows/workflow` lists (GET) and saves (POST) templates. POST `/preview` under this path evaluates hypothetical dates without writing. GET `/{id}` reads a PO checklist, POST `/{id}` records a sequenced action, and `/{id}/files` accepts uploads (POST) and serves numbered versions (GET). Workflow writes lock the PO; refresh after a conflict. New uploads use unique filenames under the PO UUID. Removing a current upload keeps its history. `MAX_DOCUMENT_SIZE` and `MAX_REQUEST_SIZE` default to 20MB and 21MB.
+`/api/v1/windows/workflow` lists (GET) and saves (POST) templates. `GET /departments` and `PUT /departments` manage the shared department dropdown options; both require `CONFIGURE_WORKFLOW`. `GET /active-orders?type=DOMESTIC` returns open orders of one type for applying a revision; it also requires `CONFIGURE_WORKFLOW`. POST `/preview` evaluates a sample PO's creation and delivery dates without writing. GET `/{id}` reads a PO checklist, POST `/{id}` records a sequenced action, and `/{id}/files` accepts uploads (POST) and serves numbered versions (GET). Workflow writes lock the PO; refresh after a conflict. New uploads use unique filenames under the PO UUID. Removing a current upload keeps its history. `MAX_DOCUMENT_SIZE` and `MAX_REQUEST_SIZE` default to 20MB and 21MB.
 
 The server stores event timestamps in its local clock, like existing POs. Keep its time zone stable. The template zone controls calendar deadlines and reminders. Mandatory domestic/export dispatch uploads cannot be waived. Additional blocking documents and mandatory processes must be satisfied before dispatch can close the PO.
 

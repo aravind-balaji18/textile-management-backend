@@ -4,6 +4,7 @@ import com.aarudh.export_management.dto.Workflow.*;
 import com.aarudh.export_management.service.PoDocumentService;
 import com.aarudh.export_management.service.PurchaseOrderService;
 import com.aarudh.export_management.service.WorkflowService;
+import com.aarudh.export_management.service.WorkflowDepartmentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
@@ -15,12 +16,14 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
+import com.aarudh.export_management.model.enums.OrderType;
 
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/windows/workflow")
 public class WorkflowController {
     private final WorkflowService workflows;
+    private final WorkflowDepartmentService departments;
     private final PoDocumentService documents;
     private final PurchaseOrderService orders;
 
@@ -28,6 +31,24 @@ public class WorkflowController {
     @PreAuthorize("hasAuthority('CONFIGURE_WORKFLOW')")
     public List<Config> list() {
         return workflows.configurations();
+    }
+
+    @GetMapping("/departments")
+    @PreAuthorize("hasAuthority('CONFIGURE_WORKFLOW')")
+    public List<String> departments() {
+        return departments.list();
+    }
+
+    @PutMapping("/departments")
+    @PreAuthorize("hasAuthority('CONFIGURE_WORKFLOW')")
+    public List<String> saveDepartments(@RequestBody List<String> names) {
+        return departments.replace(names);
+    }
+
+    @GetMapping("/active-orders")
+    @PreAuthorize("hasAuthority('CONFIGURE_WORKFLOW')")
+    public List<ActiveOrder> activeOrders(@RequestParam OrderType type) {
+        return workflows.activeOrders(type);
     }
 
     @GetMapping("/templates")

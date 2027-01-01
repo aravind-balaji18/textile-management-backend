@@ -17,6 +17,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -104,10 +105,27 @@ class ExportManagementApplicationTests {
             var templates = mapper.readTree(worker.get("workflow/templates", 200));
             assertEquals(2, templates.get(0).size());
             assertTrue(templates.get(0).has("type") && templates.get(0).has("name"));
+            worker.get("workflow/departments", 403);
+            worker.get("workflow/active-orders?type=DOMESTIC", 403);
+            var departments = mapper.readTree(admin.get("workflow/departments", 200));
+            assertTrue(departments.isArray());
+            var savedDepartments = admin.put("workflow/departments",
+                    mapper.writeValueAsString(List.of("Production", "Quality")), 200);
+            assertEquals(List.of("Production", "Quality"), mapper.readValue(savedDepartments, List.class));
+            var replacedDepartments = admin.put("workflow/departments",
+                    mapper.writeValueAsString(List.of("Merchandising")), 200);
+            assertEquals(List.of("Merchandising"), mapper.readValue(replacedDepartments, List.class));
+            admin.put("workflow/departments", "[\"Production\",\"production\"]", 400);
             var customerId = mapper.readTree(admin.post("customers", customer, 201)).get("id").asString();
             var order = worker.post("po", """
                     {"poNumber":"PO-staff","customerId":"%s","deliveryDate":"2035-05-12","workflowTemplate":"Standard"}
                     """.formatted(customerId), 201);
+            var activeOrders = mapper.readTree(admin.get("workflow/active-orders?type=DOMESTIC", 200));
+            assertTrue(java.util.stream.StreamSupport.stream(activeOrders.spliterator(), false)
+                    .anyMatch(item -> item.get("poNumber").asString().equals("PO-staff")));
+            var exportOrders = mapper.readTree(admin.get("workflow/active-orders?type=EXPORT", 200));
+            assertTrue(java.util.stream.StreamSupport.stream(exportOrders.spliterator(), false)
+                    .noneMatch(item -> item.get("poNumber").asString().equals("PO-staff")));
             worker.get("workflow/" + mapper.readTree(order).get("id").asString(), 200);
             worker.get("workflow", 403);
             worker.post("workflow", "{}", 403);
@@ -160,6 +178,10 @@ class ExportManagementApplicationTests {
 
         String post(String path, Object input, int expected) throws Exception {
             return send("POST", path, input instanceof String body ? body : mapper.writeValueAsString(input), expected);
+        }
+
+        String put(String path, Object input, int expected) throws Exception {
+            return send("PUT", path, input instanceof String body ? body : mapper.writeValueAsString(input), expected);
         }
 
         String send(String method, String path, String body, int expected) throws Exception {

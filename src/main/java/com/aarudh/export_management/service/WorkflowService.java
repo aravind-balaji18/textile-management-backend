@@ -42,6 +42,15 @@ public class WorkflowService {
         return configs;
     }
 
+    @Transactional(readOnly = true)
+    public List<ActiveOrder> activeOrders(OrderType type) {
+        require(type != null, "Choose an order type.");
+        return orders.findAllById(orders.activeIds(type)).stream()
+                .sorted(Comparator.comparing(PurchaseOrder::getPoNumber))
+                .map(po -> new ActiveOrder(po.getId(), po.getPoNumber(), config(po).name()))
+                .toList();
+    }
+
     public Config save(Save request) {
         Config c = request.config();
         WorkflowRules.validate(c);
