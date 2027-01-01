@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -24,16 +25,24 @@ public class WorkflowController {
     private final PurchaseOrderService orders;
 
     @GetMapping
+    @PreAuthorize("hasAuthority('CONFIGURE_WORKFLOW')")
     public List<Config> list() {
         return workflows.configurations();
     }
 
+    @GetMapping("/templates")
+    public List<TemplateName> templateNames() {
+        return workflows.configurations().stream().map(c -> new TemplateName(c.type(), c.name())).toList();
+    }
+
     @PostMapping
+    @PreAuthorize("hasAuthority('CONFIGURE_WORKFLOW')")
     public Config save(@RequestBody Save request) {
         return workflows.save(request);
     }
 
     @PostMapping("/preview")
+    @PreAuthorize("hasAuthority('CONFIGURE_WORKFLOW')")
     public Board preview(@RequestBody Preview request) {
         return workflows.preview(request);
     }

@@ -7,6 +7,7 @@ import com.aarudh.export_management.service.CustomerService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,12 +32,14 @@ public class CustomerController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('CREATE_CUSTOMER')")
     @ResponseStatus(HttpStatus.CREATED)
     public CustomerResponse createCustomer(@Valid @RequestBody CreateCustomerRequest request) {
         return customerService.createCustomer(request);
     }
 
     @PutMapping("/{customerId}")
+    @PreAuthorize("hasAuthority('EDIT_CUSTOMER')")
     public CustomerResponse updateCustomer(
             @PathVariable UUID customerId,
             @Valid @RequestBody UpdateCustomerRequest request) {

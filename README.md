@@ -2,13 +2,24 @@
 
 Spring Boot REST API and PostgreSQL persistence for the textile management application.
 
-The backend depends on `com.aarudh:textile-management-commons:0.3.0`. Run `mvn clean install` in the matching commons checkout first. For a published release, configure Maven credentials in `~/.m2/settings.xml` using server id `github` and a GitHub personal access token (classic) with `read:packages`. Keep the token out of source control.
+The backend depends on `com.aarudh:textile-management-commons:0.4.0`. With JDK 21, run `mvn clean install` in the matching commons checkout first. For a published release, configure Maven credentials in `~/.m2/settings.xml` using server id `github` and a GitHub personal access token (classic) with `read:packages`. Keep the token out of source control.
 
 ```bash
 mvn test
 ```
 
-Start the API with:
+## First administrator and startup
+
+Back up the database before upgrading. Hibernate's existing `ddl-auto=update` creates `app_users`, `app_roles`, `app_user_roles` and `app_role_permissions`. The **first** startup with no accounts requires `AARUDH_ADMIN_USERNAME` and `AARUDH_ADMIN_PASSWORD` in the backend environment. Use a unique password of at least 12 characters and at most 72 UTF-8 bytes. There are no default credentials. For example, in macOS zsh:
+
+```zsh
+export AARUDH_ADMIN_USERNAME=owner
+read -rs 'AARUDH_ADMIN_PASSWORD?Initial admin password: '; echo
+export AARUDH_ADMIN_PASSWORD
+mvn spring-boot:run
+```
+
+Sign in from the matching desktop client. After the first successful startup, remove both variables from the launch environment (`unset AARUDH_ADMIN_USERNAME AARUDH_ADMIN_PASSWORD` in that shell after stopping the process). Restarting does not change existing accounts or reset passwords. For subsequent starts:
 
 ```bash
 mvn spring-boot:run
@@ -16,7 +27,17 @@ mvn spring-boot:run
 
 The API uses `/api/v1` and listens on port `8080` by default. Configure PostgreSQL with `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD`. Set `FILE_STORAGE_LOCATION` to the writable directory used for uploaded documents.
 
-Customer records are managed through `/api/v1/windows/customers`. A customer must have a name and at least one of email or phone; office address, shipping address, and GST number are optional.
+## Access
+
+Use HTTPS for connections outside localhost and set `SERVER_SERVLET_SESSION_COOKIE_SECURE=true` when serving over HTTPS. Passwords are hashed with bcrypt. The desktop keeps the session cookie and CSRF token in memory. Idle sessions expire after 30 minutes; reminder polling counts as activity. Sessions expire after 12 hours even when polling. Account updates, including password resets and disabling an account, or a change in effective permissions revoke access on the next request.
+
+Under `/api/v1/windows`, keep one cookie jar per sign-in:
+
+1. GET `/auth/csrf` for a plain-text token. POST `/auth/login` as `application/x-www-form-urlencoded` with `username`, `password` and the token in the `X-CSRF-TOKEN` header (204 on success).
+2. GET `/auth/session` for username, roles, permissions and a fresh `csrfToken`. Send that token as `X-CSRF-TOKEN` for every write, including uploads and POST `/auth/logout`.
+3. GET `/admin/access` and POST `/admin/users` or `/admin/roles` require `MANAGE_USERS`. Include the current `version` for edits; omit it for creation. Conflicts return 409.
+
+Only `ADMIN` grants `MANAGE_USERS` and `CONFIGURE_WORKFLOW`. Signed-in users can select templates via GET `/workflow/templates`, work with orders and checklists, and view customers. The workflow configuration list, save and preview require `CONFIGURE_WORKFLOW`. Customer creation (POST `/customers`) requires `CREATE_CUSTOMER`; editing (PUT `/customers/{id}`) requires `EDIT_CUSTOMER`. A customer must have a name and at least one of email or phone; office address, shipping address, and GST number are optional.
 
 ## Document workflows
 
@@ -26,4 +47,4 @@ Back up PostgreSQL and `FILE_STORAGE_LOCATION` together before upgrading. The ex
 
 The server stores event timestamps in its local clock, like existing POs. Keep its time zone stable. The template zone controls calendar deadlines and reminders. Mandatory domestic/export dispatch uploads cannot be waived. Additional blocking documents and mandatory processes must be satisfied before dispatch can close the PO.
 
-Use a trusted network: the existing API does not authenticate users or enforce department membership. Responsible teams and escalation recipients are displayed to clients, not access-control rules or email delivery addresses.
+Responsible teams and escalation recipients are displayed to clients, not access-control rules or email delivery addresses.
