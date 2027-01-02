@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.*;
         "spring.datasource.username=sa", "spring.datasource.password=",
         "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
         "spring.jpa.hibernate.ddl-auto=create-drop", "spring.jpa.show-sql=false",
-        "AARUDH_ADMIN_USERNAME=owner", "server.address=127.0.0.1"
+        "STARTUP_ADMIN_USERNAME=owner", "server.address=127.0.0.1"
 })
 class ExportManagementApplicationTests {
     private static final String PASSWORD = UUID.randomUUID().toString();
@@ -38,7 +38,7 @@ class ExportManagementApplicationTests {
 
     @DynamicPropertySource
     static void credentials(DynamicPropertyRegistry registry) {
-        registry.add("AARUDH_ADMIN_PASSWORD", () -> PASSWORD);
+        registry.add("STARTUP_ADMIN_PASSWORD", () -> PASSWORD);
     }
 
     @Test

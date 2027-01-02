@@ -34,7 +34,7 @@ public class AccessService {
     public void bootstrap(String username, String password) {
         if (users.count() != 0) return;
         if (username == null || username.isBlank() || password == null || password.isBlank()) {
-            throw new IllegalStateException("First startup requires ADMIN_USERNAME and ADMIN_PASSWORD.");
+            throw new IllegalStateException("First startup requires STARTUP_ADMIN_USERNAME and STARTUP_ADMIN_PASSWORD.");
         }
         roles.save(new AppRole(ADMIN, EnumSet.allOf(Permission.class)));
         roles.save(new AppRole(STAFF, Set.of()));

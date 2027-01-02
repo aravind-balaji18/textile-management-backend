@@ -10,16 +10,16 @@ mvn test
 
 ## First administrator and startup
 
-Back up the database before upgrading. Hibernate's existing `ddl-auto=update` creates `app_users`, `app_roles`, `app_user_roles` and `app_role_permissions`. The **first** startup with no accounts requires `AARUDH_ADMIN_USERNAME` and `AARUDH_ADMIN_PASSWORD` in the backend environment. Use a unique password of at least 12 characters and at most 72 UTF-8 bytes. There are no default credentials. For example, in macOS zsh:
+Back up the database before upgrading. Hibernate's existing `ddl-auto=update` creates `app_users`, `app_roles`, `app_user_roles` and `app_role_permissions`. The **first** startup with no accounts requires `STARTUP_ADMIN_USERNAME` and `STARTUP_ADMIN_PASSWORD` in the backend environment. Use a unique password of at least 12 characters and at most 72 UTF-8 bytes. There are no default credentials. For example, in macOS zsh:
 
 ```zsh
-export AARUDH_ADMIN_USERNAME=owner
-read -rs 'AARUDH_ADMIN_PASSWORD?Initial admin password: '; echo
-export AARUDH_ADMIN_PASSWORD
+export STARTUP_ADMIN_USERNAME=owner
+read -rs 'STARTUP_ADMIN_PASSWORD?Initial admin password: '; echo
+export STARTUP_ADMIN_PASSWORD
 mvn spring-boot:run
 ```
 
-Sign in from the matching desktop client. After the first successful startup, remove both variables from the launch environment (`unset AARUDH_ADMIN_USERNAME AARUDH_ADMIN_PASSWORD` in that shell after stopping the process). Restarting does not change existing accounts or reset passwords. For subsequent starts:
+Sign in from the matching desktop client. After the first successful startup, remove both variables from the launch environment (`unset STARTUP_ADMIN_USERNAME STARTUP_ADMIN_PASSWORD` in that shell after stopping the process). Restarting does not change existing accounts or reset passwords. For subsequent starts:
 
 ```bash
 mvn spring-boot:run
