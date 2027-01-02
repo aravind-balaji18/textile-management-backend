@@ -136,6 +136,43 @@ final class WorkflowEngine {
     }
 
     Board board() {
+        return board(false);
+    }
+
+    Board projectedBoard() {
+        boolean advanced;
+        do {
+            advanced = false;
+            for (Step step : config.steps()) {
+                if (!step.active()) continue;
+                String start = "start:" + step.name();
+                String end = "end:" + step.name();
+                if (events.containsKey(end)) continue;
+                if (!events.containsKey(start)) {
+                    LocalDateTime ready = processReadyAt(step);
+                    if (ready == null) continue;
+                    events.put(start, ready);
+                    advanced = true;
+                }
+                if (step.expectedHours() > 0) {
+                    events.put(end, events.get(start).plusHours(step.expectedHours()));
+                    advanced = true;
+                }
+            }
+        } while (advanced);
+        return board(true);
+    }
+
+    private LocalDateTime processReadyAt(Step step) {
+        if (step.dependencies().isEmpty()) return po.getCreatedAt();
+        var completions = step.dependencies().stream().map(name -> events.get("end:" + name))
+                .filter(Objects::nonNull).toList();
+        if (step.anyDependency()) return completions.stream().min(LocalDateTime::compareTo).orElse(null);
+        return completions.size() == step.dependencies().size()
+                ? completions.stream().max(LocalDateTime::compareTo).orElse(null) : null;
+    }
+
+    private Board board(boolean projected) {
         List<Task> tasks = config.rules().stream().map(this::task)
                 .sorted(Comparator.comparing(Task::level).thenComparing(t -> t.rule().escalation().priority())
                         .reversed()).toList();
@@ -147,19 +184,33 @@ final class WorkflowEngine {
             var started = events.get("start:" + step.name());
             var completed = events.get("end:" + step.name());
             var missing = step.dependencies().stream().filter(d -> !events.containsKey("end:" + d)).toList();
-            String blocked = "";
+            var waiting = new ArrayList<String>();
             if (started == null && !missing.isEmpty() && (!step.anyDependency() || missing.size() == step.dependencies().size())) {
-                blocked = String.join(step.anyDependency() ? " or " : ", ", missing);
-            } else if (started != null && completed == null) {
-                blocked = String.join(", ", tasks.stream().filter(t -> !t.satisfied()
-                        && step.name().equals(t.rule().blocksProcess())).map(t -> t.rule().name()).toList());
+                waiting.add(String.join(step.anyDependency() ? " or " : ", ", missing));
             }
+            if (!projected && (started == null || completed == null)) {
+                tasks.stream().filter(t -> !t.satisfied() && step.name().equals(t.rule().blocksProcess()))
+                        .map(t -> t.rule().name()).forEach(waiting::add);
+            }
+            String blocked = String.join(", ", waiting);
+            LocalDateTime due = started == null || step.expectedHours() == 0 ? null
+                    : local(started.plusHours(step.expectedHours()));
+            Level processLevel = due != null && completed == null && !closed()
+                    && !local(now).isBefore(due) ? Level.OVERDUE : Level.NORMAL;
             if (step.mandatory() && completed == null) blockers.add(step.name());
-            processes.add(new ProcessView(step, local(started), local(completed), blocked));
+            processes.add(new ProcessView(step, local(started), local(completed), due, processLevel, blocked));
+        }
+        Level level = Level.NORMAL;
+        if (!closed()) {
+            for (Task task : tasks) level = moreUrgent(level, task.level());
+            for (ProcessView process : processes) level = moreUrgent(level, process.level());
         }
         return new Board(config.name(), config.revision(), progress.sequence(), closed(), local(now),
-                processes, tasks, closed() || tasks.isEmpty() ? Level.NORMAL : tasks.getFirst().level(),
-                config.notifications(), blockers);
+                processes, tasks, level, config.notifications(), blockers, projected);
+    }
+
+    private static Level moreUrgent(Level first, Level second) {
+        return first.ordinal() >= second.ordinal() ? first : second;
     }
 
     private Task task(Rule r) {
@@ -170,6 +221,7 @@ final class WorkflowEngine {
             case DELIVERY_DATE -> po.getDeliveryDate() == null ? null : po.getDeliveryDate().atTime(d.cutoff());
             case PROCESS_STARTED -> local(events.get("start:" + d.source()));
             case PROCESS_COMPLETED -> local(events.get("end:" + d.source()));
+            case PROCESS_MAX -> processCompletionLimit(d.source());
             case DOCUMENT_UPLOADED -> local(events.get("upload:" + d.source()));
             case DOCUMENT_APPROVED -> local(events.get("approve:" + d.source()));
         };
@@ -178,7 +230,15 @@ final class WorkflowEngine {
             case DOCUMENT_UPLOADED, DOCUMENT_APPROVED -> rule(d.source()).name();
             default -> d.source();
         };
-        String reason = (anchor == null ? "Waiting for " : "") + d.trigger().name().replace('_', ' ') + " " + source;
+        String reason = switch (d.trigger()) {
+            case PROCESS_MAX -> (anchor == null ? "Waiting for " : "By maximum completion of ") + source;
+            case PROCESS_COMPLETED -> (anchor == null ? "Waiting for " : "After completion of ") + source;
+            case PO_CREATED -> "From PO creation";
+            case DELIVERY_DATE -> "From delivery date";
+            case PROCESS_STARTED -> (anchor == null ? "Waiting for " : "After start of ") + source;
+            case DOCUMENT_UPLOADED -> (anchor == null ? "Waiting for " : "After upload of ") + source;
+            case DOCUMENT_APPROVED -> (anchor == null ? "Waiting for " : "After approval of ") + source;
+        };
         if (d.offset() != null) {
             reason += (d.trigger() == Trigger.DELIVERY_DATE ? " - " : " + ") + d.offset() + " " + d.unit();
         }
@@ -220,6 +280,17 @@ final class WorkflowEngine {
         return new Task(r, status, reason, anchor, due, level, satisfied, versions);
     }
 
+    private LocalDateTime processCompletionLimit(String name) {
+        Step step = config.steps().stream().filter(candidate -> candidate.name().equals(name)).findFirst().orElse(null);
+        if (step == null) return null;
+        LocalDateTime started = events.get("start:" + name);
+        if (started == null) return null;
+        LocalDateTime completion = events.get("end:" + name);
+        LocalDateTime limit = step.expectedHours() == 0 ? null : started.plusHours(step.expectedHours());
+        if (limit == null) return local(completion);
+        return local(completion == null || limit.isBefore(completion) ? limit : completion);
+    }
+
     private LocalDateTime local(LocalDateTime serverTime) {
         return serverTime == null ? null : serverTime.atZone(ZoneId.systemDefault())
                 .withZoneSameInstant(ZoneId.of(config.notifications().zone())).toLocalDateTime();
@@ -227,6 +298,7 @@ final class WorkflowEngine {
 
     private LocalDateTime deadline(Deadline d, LocalDateTime anchor) {
         if (anchor == null || d.offset() == null) return null;
+        if (d.offset() == 0 && d.trigger() != Trigger.DELIVERY_DATE) return anchor;
         int sign = d.trigger() == Trigger.DELIVERY_DATE ? -1 : 1;
         int amount = sign * d.offset();
         return switch (d.unit()) {

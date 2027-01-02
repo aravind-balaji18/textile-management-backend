@@ -88,12 +88,13 @@ final class WorkflowRules {
             switch (d.trigger()) {
                 case PROCESS_STARTED -> dependencies.add("start:" + d.source());
                 case PROCESS_COMPLETED -> dependencies.add("end:" + d.source());
+                case PROCESS_MAX -> dependencies.add("start:" + d.source());
                 case DOCUMENT_APPROVED, DOCUMENT_UPLOADED -> dependencies.add("doc:" + d.source());
                 default -> { }
             }
             graph.put("doc:" + r.key(), dependencies);
             if (!r.blocksProcess().isBlank()) {
-                var gate = graph.get("end:" + r.blocksProcess());
+                var gate = graph.get("start:" + r.blocksProcess());
                 require(gate != null, "Missing or inactive process: " + r.blocksProcess());
                 gate.add("doc:" + r.key());
             }
@@ -112,7 +113,7 @@ final class WorkflowRules {
             }
         }
         for (Step s : c.steps()) {
-            if (s.active() && s.automatic()) require(graph.get("end:" + s.name()).size() > 1,
+            if (s.active() && s.automatic()) require(graph.get("start:" + s.name()).size() > s.dependencies().size(),
                     s.name() + ": automatic completion requires at least one blocking document.");
         }
         Set<String> done = new HashSet<>();

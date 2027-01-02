@@ -102,12 +102,11 @@ public class WorkflowService {
     public Board preview(Preview request) {
         Config c = request.config();
         WorkflowRules.validate(c);
-        require(request.created() != null && request.delivery() != null, "Choose preview dates.");
+        require(request.created() != null, "Choose a PO creation time.");
         var po = new PurchaseOrder();
         po.setCreatedAt(request.created().atZone(ZoneId.of(c.notifications().zone()))
                 .withZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime());
-        po.setDeliveryDate(request.delivery());
-        return new WorkflowEngine(c, po, new WorkflowEngine.Progress(), po.getCreatedAt()).board();
+        return new WorkflowEngine(c, po, new WorkflowEngine.Progress(), po.getCreatedAt()).projectedBoard();
     }
 
     void assign(PurchaseOrder po, String name) {
