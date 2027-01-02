@@ -36,8 +36,8 @@ public class SecurityConfiguration {
 
     @Bean
     ApplicationRunner firstAdmin(AccessService access, Environment environment) {
-        return args -> access.bootstrap(environment.getProperty("AARUDH_ADMIN_USERNAME"),
-                environment.getProperty("AARUDH_ADMIN_PASSWORD"));
+        return args -> access.bootstrap(environment.getProperty("STARTUP_ADMIN_USERNAME"),
+                environment.getProperty("STARTUP_ADMIN_PASSWORD"));
     }
 
     @Bean
